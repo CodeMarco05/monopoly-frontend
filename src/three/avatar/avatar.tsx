@@ -7,7 +7,7 @@ import { AnimationMixer, Box3, Mesh, Vector3, type AnimationAction } from "three
 import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
 
 /** The packs carry a whole armory per figure; each keeps one thing. */
-const SPARE = /Offhand|Badge_Shield|Rectangle_Shield|Spike_Shield|2H_Sword|2H_Axe|^Mug$|Spellbook|1H_Wand|Crossbow|Throwable/;
+export const SPARE = /Offhand|Badge_Shield|Rectangle_Shield|Spike_Shield|2H_Sword|2H_Axe|^Mug$|Spellbook|1H_Wand|Crossbow|Throwable/;
 
 const HEIGHT = 0.82;
 

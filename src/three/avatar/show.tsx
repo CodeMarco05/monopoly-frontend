@@ -18,13 +18,13 @@ type Props = {
 const nature = (place: Props["place"]) => place === "garden" || place === "chop" || place === "ball";
 
 /** Coins that drop into the figure's field, for taxes. */
-function Coins() {
+export function Coins() {
   return Array.from({ length: 4 }, (_, i) => (
     <Moving
       key={i}
       play={(g, t) => {
         const k = loop(t + i * 0.3, 1.2);
-        g.position.set(Math.sin(i * 2.4) * 0.14, 0.75 * (1 - k * k), Math.cos(i * 2.4) * 0.14);
+        g.position.set(Math.sin(i * 2.4) * 0.3, 0.75 * (1 - k * k), Math.cos(i * 2.4) * 0.3);
         g.rotation.set(t * 7 + i, 0, t * 3);
       }}
     >
@@ -33,7 +33,7 @@ function Coins() {
   ));
 }
 
-function Lights({ y }: { y: number }) {
+export function Lights({ y }: { y: number }) {
   return ["#ef4444", "#3b82f6"].map((color, i) => (
     <Moving key={color} play={(g, t) => (g.visible = Math.floor(t * 5) % 2 === i)}>
       <Piece ball={0.04} at={[i ? 0.07 : -0.07, y, 0]} color={color} glow />
@@ -70,11 +70,6 @@ export function Craft({ place, theme, idle, children }: Props) {
           <Moving play={(g, t) => g.scale.set(1 + Math.sin(t * 3) * 0.12, 1, 1 + Math.sin(t * 3) * 0.12)}>
             <Piece cone={[0.24, 0.24]} at={[0, 0.12, 0]} color={c.accent} light={0.22} />
           </Moving>
-          {[0, 0.5].map((offset) => (
-            <Moving key={offset} play={(g, t) => g.scale.setScalar(0.3 + loop(t + offset * 1.4, 1.4) * 1.2)}>
-              <Piece ring={0.27} at={[0, 0.025, 0]} color={c.accent} />
-            </Moving>
-          ))}
         </>
       )}
       {place === "pay" && <Coins />}
@@ -83,55 +78,7 @@ export function Craft({ place, theme, idle, children }: Props) {
   );
 }
 
-/** What circles around a classic piece, in the style of the world. */
-function Aura({ theme, color }: { theme: string; color: string }) {
-  const c = TINT[theme] ?? TINT.modern;
-  if (theme === "future") {
-    // a hologram: rings running up the piece
-    return [0, 0.33, 0.66].map((offset) => (
-      <Moving key={offset} play={(g, t) => ((g.position.y = loop(t + offset * 2, 2) * 0.6), g.scale.setScalar(1 - loop(t + offset * 2, 2) * 0.45))}>
-        <Piece ring={0.26} color={c.accent} />
-      </Moving>
-    ));
-  }
-  if (theme === "roman") {
-    // a laurel wreath of gold leaves
-    return (
-      <Moving play={(g, t) => ((g.rotation.y = t * 1.2), (g.position.y = 0.5 + Math.sin(t * 2) * 0.03))}>
-        {Array.from({ length: 12 }, (_, i) => {
-          const a = (i / 12) * Math.PI * 1.7;
-          return <Piece key={i} box={[0.075, 0.018, 0.032]} at={[Math.cos(a) * 0.19, 0, Math.sin(a) * 0.19]} turn={[0, -a + 0.9, 0.35]} color={c.goods} glow />;
-        })}
-      </Moving>
-    );
-  }
-  if (theme === "medieval") {
-    // torches' embers and two little pennants going round
-    return (
-      <>
-        <Puffs from={[0, 0.02, 0]} by={[0, 0.55, 0]} spread={0.3} count={9} size={0.016} color="#ff9b3d" seconds={1.8} glow />
-        <Moving play={(g, t) => (g.rotation.y = -t * 1.5)}>
-          {[0.27, -0.27].map((x) => (
-            <group key={x} position={[x, 0, 0]}>
-              <Piece rod={[0.008, 0.34]} at={[0, 0.17, 0]} color={c.wood} />
-              <Piece box={[0.11, 0.07, 0.008]} at={[0.05, 0.3, 0]} color={color} />
-            </group>
-          ))}
-        </Moving>
-      </>
-    );
-  }
-  // modern: orbiting beads of light
-  return (
-    <Moving play={(g, t) => ((g.rotation.y = t * 2.4), (g.position.y = 0.2 + Math.sin(t * 3) * 0.08))}>
-      {[0, 1, 2, 3, 4].map((i) => (
-        <Piece key={i} ball={0.025} at={[Math.cos(i * 1.256) * 0.26, i * 0.03, Math.sin(i * 1.256) * 0.26]} color={i % 2 ? c.accent : c.goods} glow />
-      ))}
-    </Moving>
-  );
-}
-
-export function Classic({ place, theme, color, idle, children }: Props) {
+export function Classic({ place, idle, children }: Props) {
   if (idle) return <group>{children}</group>;
   const held = place === "bars" || place === "alarm";
   return (
@@ -154,7 +101,7 @@ export function Classic({ place, theme, color, idle, children }: Props) {
       >
         {children}
       </Moving>
-      {held ? <Lights y={0.62} /> : <Aura theme={theme} color={color} />}
+      {held && <Lights y={0.62} />}
       {place === "pay" && <Coins />}
       {(place === "fish" || place === "scan") && <Puffs from={[0, 0.05, 0]} by={[0, 0.4, 0]} spread={0.25} count={7} size={0.022} color="#7dd3fc" glow />}
     </group>

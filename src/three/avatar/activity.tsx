@@ -220,17 +220,17 @@ export function Prop({ prop, theme }: { prop: Activity["prop"]; theme: string })
           <Piece ball={0.05} at={[0.1, 0.05, 0.3]} color={c.accent} />
         </Moving>
       );
-    case "admire":
     case "party":
+      // confetti falls in front and to the sides, clear of the figure
       return (
         <group>
-          {Array.from({ length: prop === "party" ? 10 : 4 }, (_, i) => (
+          {Array.from({ length: 10 }, (_, i) => (
             <Moving
               key={i}
               play={(g, t) => {
                 const k = loop(t + i * 0.23, 1.6);
-                const a = i * 2.4 + t * 0.6;
-                g.position.set(Math.cos(a) * 0.25, 0.3 + (prop === "party" ? 0.6 - k * 0.8 : k * 0.55), Math.sin(a) * 0.25);
+                const x = (i % 2 ? 1 : -1) * (0.28 + (i % 5) * 0.035);
+                g.position.set(x, 0.75 - k * 0.7, -0.12 + (i % 4) * 0.09);
                 g.rotation.set(t * 4 + i, t * 3, 0);
                 g.scale.setScalar(Math.sin(k * Math.PI));
               }}

@@ -6,6 +6,14 @@ import { useSyncExternalStore } from "react";
 
 export const AVATARS = {
   classic: { name: "Classic piece", file: null },
+  dragon: { name: "Dragon", file: "built:dragon" },
+  robot: { name: "Robot", file: "built:robot" },
+  ghost: { name: "Ghost", file: "built:ghost" },
+  duck: { name: "Duck", file: "built:duck" },
+  cat: { name: "Cat", file: "built:cat" },
+  penguin: { name: "Penguin", file: "built:penguin" },
+  ufo: { name: "UFO", file: "built:ufo" },
+  snowman: { name: "Snowman", file: "built:snowman" },
   knight: { name: "Knight", file: "characters/Knight.glb" },
   barbarian: { name: "Barbarian", file: "characters/Barbarian.glb" },
   mage: { name: "Mage", file: "characters/Mage.glb" },
