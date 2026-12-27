@@ -21,7 +21,7 @@ export function RequireLogin({ children }: { children: React.ReactNode }) {
   const status = useAuth();
   const [error, setError] = useState<string>();
 
-  if (authConfigured && status === "loading") return null;
+  if (status === "loading") return null;
   if (status === "in") return children;
 
   return (
@@ -41,12 +41,12 @@ export function RequireLogin({ children }: { children: React.ReactNode }) {
           <Icon name="key" size={84} className="icon-float" />
           <CardTitle className="text-2xl">Log in</CardTitle>
           <CardDescription>
-            {authConfigured
+            {authConfigured()
               ? "Use your Pocket ID account to play."
               : "Set NEXT_PUBLIC_POCKET_ID_URL and NEXT_PUBLIC_POCKET_ID_CLIENT_ID in .env, then restart the server."}
           </CardDescription>
         </CardHeader>
-        {authConfigured && (
+        {authConfigured() && (
           <CardContent className="flex flex-col gap-2">
             <Button
               size="lg"

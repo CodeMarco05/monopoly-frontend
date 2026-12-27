@@ -1,7 +1,5 @@
 import { dropSession, getToken } from "./auth";
-
-export const API_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
+import { apiUrl } from "./env";
 
 export class ApiError extends Error {
   constructor(
@@ -19,7 +17,7 @@ export async function api<T = void>(
   const token = await getToken();
   let res: Response;
   try {
-    res = await fetch(API_URL + path, {
+    res = await fetch(apiUrl() + path, {
       method,
       headers: {
         ...(token && { Authorization: `Bearer ${token}` }),
@@ -31,7 +29,7 @@ export async function api<T = void>(
     // The browser does not say whether the server is down or CORS blocked it.
     throw new ApiError(
       0,
-      `No answer from ${API_URL}. Check that it is running and that its CORS_ORIGINS includes ${window.location.origin}`,
+      `No answer from ${apiUrl()}. Check that it is running and that its CORS_ORIGINS includes ${window.location.origin}`,
     );
   }
   if (!res.ok) {

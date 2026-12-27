@@ -3,12 +3,12 @@
 // Login with Pocket ID: authorization code with PKCE, as a public client.
 import { User, UserManager, WebStorageStateStore } from "oidc-client-ts";
 import { useSyncExternalStore } from "react";
+import { pocketId } from "./env";
 
-const authority = process.env.NEXT_PUBLIC_POCKET_ID_URL;
-const clientId = process.env.NEXT_PUBLIC_POCKET_ID_CLIENT_ID;
-const resource = process.env.NEXT_PUBLIC_POCKET_ID_RESOURCE;
-
-export const authConfigured = !!(authority && clientId);
+export const authConfigured = () => {
+  const { authority, clientId } = pocketId();
+  return !!(authority && clientId);
+};
 export const CALLBACK_PATH = "/auth/callback";
 
 export type AuthStatus = "loading" | "in" | "out";
@@ -24,6 +24,7 @@ function setStatus(next: AuthStatus) {
 
 function getManager() {
   if (manager) return manager;
+  const { authority, clientId, resource } = pocketId();
   manager = new UserManager({
     authority: authority!,
     client_id: clientId!,
@@ -46,7 +47,8 @@ let renewing: Promise<User | null> | undefined;
 
 /** A valid access token, renewed if needed. `null` when logged out. */
 export async function getToken(): Promise<string | null> {
-  if (!authConfigured) return null;
+  if (!authConfigured()) return null;
+  const { resource } = pocketId();
   const users = getManager();
   let user = await users.getUser();
   // Renew a bit early, so the token does not run out on the way.

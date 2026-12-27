@@ -11,19 +11,12 @@ RUN pnpm install --frozen-lockfile
 
 FROM deps AS build
 COPY . .
-# The browser gets these, so they are fixed when the image is built.
-ARG NEXT_PUBLIC_API_URL=http://localhost:8080
-ARG NEXT_PUBLIC_POCKET_ID_URL
-ARG NEXT_PUBLIC_POCKET_ID_CLIENT_ID
-ARG NEXT_PUBLIC_POCKET_ID_RESOURCE
-ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
-    NEXT_PUBLIC_POCKET_ID_URL=$NEXT_PUBLIC_POCKET_ID_URL \
-    NEXT_PUBLIC_POCKET_ID_CLIENT_ID=$NEXT_PUBLIC_POCKET_ID_CLIENT_ID \
-    NEXT_PUBLIC_POCKET_ID_RESOURCE=$NEXT_PUBLIC_POCKET_ID_RESOURCE \
-    NEXT_OUTPUT=standalone
+ENV NEXT_OUTPUT=standalone
 RUN pnpm build
 
 FROM base AS run
+# The settings (NEXT_PUBLIC_API_URL and the Pocket ID ones) are given to the
+# running container, not to the build.
 ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static

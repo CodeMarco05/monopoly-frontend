@@ -169,9 +169,19 @@ docker compose up -d --build
 ```
 
 Compose reads `.env`: the `NEXT_PUBLIC_*` values above and `APP_PORT` (default
-3000). The `NEXT_PUBLIC_*` values are built into the pages, so rebuild after
-changing one. They must be addresses the **browser** can reach, not container
-names.
+3000). The container reads them when it starts, so restart it after changing
+one; the image needs none of them to build. They must be addresses the
+**browser** can reach, not container names.
+
+To run a released image:
+
+```sh
+docker run -p 3000:3000 \
+  -e NEXT_PUBLIC_API_URL=https://api.example.com \
+  -e NEXT_PUBLIC_POCKET_ID_URL=https://id.example.com \
+  -e NEXT_PUBLIC_POCKET_ID_CLIENT_ID=your-client-id \
+  ghcr.io/codemarco05/monopoly-frontend:latest
+```
 
 On another address or port, also add it to the backend's `CORS_ORIGINS`, and
 use it for the callback and logout URLs in Pocket ID.

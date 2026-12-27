@@ -2,7 +2,7 @@
 
 import { fetchEventSource } from "@microsoft/fetch-event-source";
 import { useCallback, useEffect, useState } from "react";
-import { API_URL } from "@/lib/api";
+import { apiUrl } from "@/lib/env";
 import { getToken } from "@/lib/auth";
 import type { GameDetails, GameState, Options } from "@/lib/types";
 
@@ -27,7 +27,7 @@ export function useGameStream(id: string, enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
-    fetchEventSource(`${API_URL}/games/${id}/events`, {
+    fetchEventSource(`${apiUrl()}/games/${id}/events`, {
       // The library resends Last-Event-ID itself when it reconnects.
       // Runs on every reconnect, so an expired token gets replaced.
       async fetch(input, init) {
