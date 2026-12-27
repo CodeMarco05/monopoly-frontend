@@ -1,0 +1,15 @@
+# Secrets and local settings never go into the image.
+.env*
+**/.env*
+**/*.pem
+
+node_modules
+.next
+out
+.git
+*.tsbuildinfo
+next-env.d.ts
+.DS_Store
+*.log
+Dockerfile
+compose.yaml
