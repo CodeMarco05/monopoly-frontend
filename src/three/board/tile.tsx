@@ -1,8 +1,9 @@
 "use client";
 
+import { useView } from "@/lib/view";
 import { useFrame, type RootState } from "@react-three/fiber";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { EdgesGeometry, ExtrudeGeometry, Path, Shape, type Group, type Mesh } from "three";
+import { useEffect, useMemo, useRef } from "react";
+import { ExtrudeGeometry, Path, Shape, type Group, type Mesh } from "three";
 import { Built, useModel } from "@/three/engine/built";
 import { seeded, TILE_HEIGHT, type Spot } from "./geometry";
 import { plateTexture } from "./plate";
@@ -23,6 +24,10 @@ export type TileState = {
   selected: boolean;
   /** Percent taken off by an attack. */
   damaged?: number;
+  /** Same group as the property that is picked. */
+  grouped?: boolean;
+  /** A property nobody owns yet, left bare so that owned ones stand out. */
+  vacant?: boolean;
 };
 
 // Special fields get their own color and sign, so they stand out from streets.
@@ -107,29 +112,23 @@ export function Tile({
   onClick: () => void;
   onInspect?: () => void;
 }) {
+  const [prefs] = useView();
   const { field, corners, room } = spot;
   const kind = kindOf(spot, state.isStart);
   const color = kind === "property" ? field.color || "#3b6fd4" : SPECIAL[kind].color;
   // Triangles, circles and the like have less room than their bounding box.
   const scale = (room / 2) * (corners.length === 4 ? 1 : 0.8);
-  const [hover, setHover] = useState(false);
   const content = useRef<Group>(null);
   useEffect(() => () => void (document.body.style.cursor = ""), []);
 
-  const [geometry, edges] = useMemo(() => {
+  const geometry = useMemo(() => {
     const shape = new Shape();
     corners.forEach(([x, z], i) => (i ? shape.lineTo(x, -z) : shape.moveTo(x, -z)));
     const body = new ExtrudeGeometry(shape, { depth: TILE_HEIGHT, bevelEnabled: false });
     body.rotateX(-Math.PI / 2);
-    return [body, new EdgesGeometry(body, 25)];
+    return body;
   }, [corners]);
-  useEffect(
-    () => () => {
-      geometry.dispose();
-      edges.dispose();
-    },
-    [geometry, edges],
-  );
+  useEffect(() => () => geometry.dispose(), [geometry]);
 
   // A wide band in the owner's color along the edge of the field.
   const band = useMemo(() => {
@@ -160,10 +159,12 @@ export function Tile({
 
   const title = field.name || (kind === "property" ? "Street" : SPECIAL[kind].label);
   const owner = state.owner?.color;
+  // How far the name plate reaches, in the field's own measure.
+  const edge = (owner ? 0.84 : 1) * (corners.length === 4 ? 1 : 0.8);
   const sub = (state.damaged ? `▼${state.damaged}%  ` : "") + writing(spot, kind, state);
   const plate = useMemo(
-    () => plateTexture({ title, sub, color, special: kind !== "property", owner, ...look.plate }),
-    [title, sub, color, kind, look, owner],
+    () => plateTexture({ title, sub, color, special: kind !== "property" }),
+    [title, sub, color, kind],
   );
   useEffect(() => () => plate.dispose(), [plate]);
 
@@ -248,18 +249,19 @@ export function Tile({
       }}
       onPointerOver={(e) => {
         e.stopPropagation();
-        setHover(true);
         document.body.style.cursor = "pointer";
       }}
       onPointerOut={() => {
-        setHover(false);
         document.body.style.cursor = "";
       }}
     >
       <group>
         <mesh
           geometry={geometry}
-          material={[ground, material(look.slab)]}
+          material={[
+            look.flat || state.vacant ? material(look.slab) : ground,
+            material(look.slab),
+          ]}
           receiveShadow
           castShadow
           dispose={null}
@@ -269,20 +271,16 @@ export function Tile({
             <meshBasicMaterial color={owner} toneMapped={false} />
           </mesh>
         )}
-        {/* No picking: three.js hits lines from a whole unit away. */}
-        {!owner && (
-          <lineSegments geometry={edges} raycast={() => null}>
-            <lineBasicMaterial color={color} toneMapped={false} />
-          </lineSegments>
-        )}
         <group ref={content} position={[0, TILE_HEIGHT, 0]} scale={scale}>
           {/* kept inside the owner's border */}
-          <group scale={[INSIDE, 1, INSIDE]}>
-            <Terrain seed={field.id} index={index} busy={state.houses > 0 || (kind !== "property" && !(kind === "plain" && !assets))} theme={theme} look={look} />
-          </group>
+          {!look.flat && !state.vacant && prefs.decorations && (
+            <group scale={[INSIDE, 1, INSIDE]}>
+              <Terrain seed={field.id} index={index} busy={state.houses > 0 || (kind !== "property" && !(kind === "plain" && !assets))} theme={theme} look={look} />
+            </group>
+          )}
           {/* Back: building. Middle: lane for players. Front: name. */}
           <group position={[0, 0, -0.46]} scale={0.76}>
-            {field.model && /^https?:\/\//.test(field.model) ? (
+            {state.vacant ? null : !look.flat && field.model && /^https?:\/\//.test(field.model) ? (
               <OwnModel url={field.model} instead={standard} />
             ) : (
               standard
@@ -291,10 +289,19 @@ export function Tile({
           {assets &&
             spots.map((at, i) => <Prop key={`${theme}h${i}`} {...assets.house} at={at} />)}
           <Built model={extras} look={look} team={state.owner?.color} />
-          <mesh position={[0, LAYER.plate / scale, 0.72]} rotation={[-Math.PI / 2, 0, 0]}>
-            <planeGeometry args={[1.84, 0.46]} />
-            <meshBasicMaterial map={plate} toneMapped={false} />
-          </mesh>
+          {kind === "property" && prefs.bands && !prefs.plates && (
+            <mesh position={[0, LAYER.plate / scale, 0.39]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}>
+              <planeGeometry args={[1.84, 0.2]} />
+              <meshBasicMaterial color={color} toneMapped={false} />
+            </mesh>
+          )}
+          {/* up to the edge of the field, or up to the owner's border */}
+          {prefs.plates && (
+            <mesh position={[0, LAYER.plate / scale, edge - edge * 0.33]} rotation={[-Math.PI / 2, 0, 0]}>
+              <planeGeometry args={[edge * 2, edge * 0.66]} />
+              <meshBasicMaterial map={plate} toneMapped={false} />
+            </mesh>
+          )}
         </group>
       </group>
       {/* One frame at a time, the most pressing one. */}
@@ -304,11 +311,11 @@ export function Tile({
         <Highlight color="#f59e0b" radius={room * 0.57} speed={8} level={2} />
       ) : state.forSale ? (
         <Highlight color="#22c55e" radius={room * 0.57} level={2} />
-      ) : hover || state.selected ? (
-        <Highlight color={state.selected ? "#0f172a" : "#64748b"} radius={room * 0.55} speed={0} level={1} />
-      ) : (
-        kind !== "property" && kind !== "plain" && <Highlight color={color} radius={room * 0.5} speed={2.5} />
-      )}
+      ) : state.selected ? (
+        <Highlight color="#0f172a" radius={room * 0.55} speed={0} level={1} />
+      ) : state.grouped ? (
+        <Highlight color={color} radius={room * 0.57} speed={3} level={1} />
+      ) : null}
     </group>
   );
 }

@@ -1,14 +1,17 @@
 "use client";
 
+import { useView } from "@/lib/view";
+import { FIGURES, type FigureId } from "@/three/avatar/figures";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useRef, useState } from "react";
-import { Box3, Vector3, type Group } from "three";
+import { Box3, Vector3, type Group, type Mesh, type MeshBasicMaterial } from "three";
 import type { PlayerState } from "@/lib/types";
 import { AVATARS, type AvatarId } from "@/lib/avatar";
 import { activity, Prop, type Activity } from "@/three/avatar/activity";
 import { Avatar } from "@/three/avatar/avatar";
 import { Car } from "@/three/avatar/cars";
-import { Classic, Craft } from "@/three/avatar/show";
+import { Classic, Coins, Craft, Lights } from "@/three/avatar/show";
+import { Perform } from "@/three/avatar/perform";
 import { Built, useModel } from "@/three/engine/built";
 import { route, TILE_HEIGHT, type Layout, type Spot } from "./geometry";
 import { facing, LAYER } from "./tile";
@@ -69,7 +72,12 @@ function Token({
   /** Only set for your own piece. */
   avatar?: AvatarId;
 }) {
-  const file = avatar ? AVATARS[avatar].file : null;
+  const [prefs] = useView();
+  // Your own figure shows in every world, the plain one too.
+  const chosen = avatar ? AVATARS[avatar].file : null;
+  // Figures made in code stand where the classic piece would.
+  const figureId = chosen?.startsWith("built:") ? (chosen.slice(6) as FigureId) : undefined;
+  const file = figureId ? null : chosen;
   const character = file?.startsWith("characters/") ? file : null;
   const vehicle = !!file && !character;
   const Show = !file ? Classic : file.startsWith("space/") ? Craft : Car;
@@ -79,9 +87,10 @@ function Token({
   const figure = useRef<Group>(null);
   const group = useRef<Group>(null);
   const marker = useRef<Group>(null);
+  const pulse = useRef<Mesh>(null);
   const at = useRef(position);
   const hops = useRef<{ path: string[]; t: number }>({ path: [], t: 0 });
-  const model = useModel((kit) => look.tokens.token(kit, seat), `${theme}|${seat}`);
+  const model = useModel((kit) => (figureId ? FIGURES[figureId](kit) : look.tokens.token(kit, seat)), `${theme}|${seat}|${figureId ?? ""}`);
 
   useEffect(() => {
     if (position === at.current) return;
@@ -122,6 +131,12 @@ function Token({
     }
     g.position.set(x, y, z);
     if (current) focus.current.set(x, y, z);
+    // The ring around the current player spreads out and fades, again and again.
+    if (pulse.current) {
+      const t = (frame.clock.elapsedTime * 0.9) % 1;
+      pulse.current.scale.setScalar(1 + t * 0.35);
+      (pulse.current.material as MeshBasicMaterial).opacity = 1 - t;
+    }
     if (marker.current) marker.current.position.y = 0.95 + Math.sin(frame.clock.elapsedTime * 4) * 0.08;
   });
 
@@ -142,15 +157,24 @@ function Token({
         onInspect?.();
       }}>
       {/* vehicles are long: shrunk until they fit the lane between building and name */}
-      <group ref={figure} scale={Math.min(1, 4 / count) * (vehicle ? (file.startsWith("space/") ? 0.6 : 0.72) : 1)}>
+      <group ref={figure} position={[0, LAYER.ring + 0.006, 0]} scale={Math.min(1, 4 / count) * (vehicle ? (file.startsWith("space/") ? 0.6 : 0.72) : 1)}>
         {character ? (
           <>
             <Avatar file={character} walking={walking} mood={doing.mood} />
             {/* crowded fields only have room for the props of whoever's turn it is */}
-            {busy && (count === 1 || current) && <Prop prop={doing.prop} theme={theme} />}
+            {busy && !look.flat && prefs.activities && (count === 1 || current) && <Prop prop={doing.prop} theme={theme} />}
           </>
+        ) : figureId ? (
+          <group scale={fitting(model) * 1.3}>
+            {/* what the field brings; the rest is the figure's own */}
+            {busy && doing.prop === "pay" && <Coins />}
+            {busy && (doing.prop === "bars" || doing.prop === "alarm") && <Lights y={0.8} />}
+            <Perform id={figureId} walking={!busy}>
+              <Built model={model} look={look} team={color} />
+            </Perform>
+          </group>
         ) : (
-          <Show place={busy ? doing.prop : undefined} theme={theme} color={color} file={file} idle={!busy}>
+          <Show place={busy && !look.flat && prefs.activities ? doing.prop : undefined} theme={theme} color={color} file={file} idle={!busy || !prefs.activities}>
             {file ? (
               <Avatar file={file} walking={walking} />
             ) : (
@@ -161,11 +185,25 @@ function Token({
           </Show>
         )}
       </group>
-      {/* a ring in the player's color, visible from any angle */}
-      <mesh position={[0, LAYER.ring, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[0.17, current ? 0.22 : 0.2, 32]} />
-        <meshBasicMaterial color={color} toneMapped={false} />
-      </mesh>
+      {/* a disc in the player's color under the figure, rimmed to stand out on any ground */}
+      {prefs.discs && (
+        <group position={[0, LAYER.ring, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <mesh>
+            <circleGeometry args={[0.23, 32]} />
+            <meshBasicMaterial color={color} toneMapped={false} />
+          </mesh>
+          <mesh position={[0, 0, 0.002]}>
+            <ringGeometry args={[0.23, 0.27, 32]} />
+            <meshBasicMaterial color="#ffffff" toneMapped={false} />
+          </mesh>
+          {current && (
+            <mesh ref={pulse}>
+              <ringGeometry args={[0.28, 0.32, 32]} />
+              <meshBasicMaterial color={color} transparent toneMapped={false} />
+            </mesh>
+          )}
+        </group>
+      )}
       {current && (
         <group ref={marker}>
           <mesh rotation={[Math.PI, 0, 0]}>

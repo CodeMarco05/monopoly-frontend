@@ -7,8 +7,28 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useRef, useState } from "react";
 import { Vector3, type Group } from "three";
 import type { Layout, Spot } from "./geometry";
+import { Sign } from "./label";
 
-type Controls = { target: Vector3; update(): void };
+type Controls = {
+  target: Vector3;
+  update(): void;
+  addEventListener(type: "start", listener: () => void): void;
+  removeEventListener(type: "start", listener: () => void): void;
+};
+
+/** A frame around a field that is yours; green where you can build. */
+function Frame({ spot, hot, color }: { spot: Spot; hot: boolean; color: string }) {
+  const ref = useRef<Group>(null);
+  useFrame(({ clock }) => ref.current!.scale.setScalar((hot ? 1.08 : 1) * (1 + Math.sin(clock.elapsedTime * 3) * 0.025)));
+  return (
+    <group ref={ref} position={[spot.x, 1.6, spot.z]} rotation={[0, Math.PI / 4, 0]}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} renderOrder={10} raycast={() => null}>
+        <ringGeometry args={[spot.room * 0.56, spot.room * 0.66, 4]} />
+        <meshBasicMaterial color={color} toneMapped={false} depthTest={false} transparent />
+      </mesh>
+    </group>
+  );
+}
 
 function Reticle({ spot, hot }: { spot: Spot; hot: boolean }) {
   const ref = useRef<Group>(null);
@@ -68,6 +88,10 @@ export type Picking = {
   radius?: number;
   /** Percent an attack takes off price and rent. */
   percent?: number;
+  /** Marks fields as yours, with a frame instead of a gun sight. */
+  calm?: boolean;
+  /** What choosing a field costs, shown on its target. */
+  tag?: (id: string) => { text: string; free: boolean };
 };
 
 export type Standing = { houses: Record<string, number>; damage: Record<string, { percent: number }> };
@@ -123,6 +147,7 @@ export function Targeting({
   const camera = useThree((s) => s.camera);
   const controls = useThree((s) => s.controls) as unknown as Controls | null;
   const settled = useRef(false);
+  const flown = useRef(0);
 
   // Remember the view and give it back afterwards.
   useEffect(() => {
@@ -136,14 +161,24 @@ export function Targeting({
     };
   }, [camera, controls]);
 
+  // The camera is yours as soon as you move or zoom.
+  useEffect(() => {
+    if (!controls) return;
+    const stop = () => void (settled.current = true);
+    controls.addEventListener("start", stop);
+    return () => controls.removeEventListener("start", stop);
+  }, [controls]);
+
   useFrame((_, delta) => {
     if (!controls || settled.current) return;
+    flown.current += delta;
     const k = Math.min(1, delta * 5);
     const goal = new Vector3(0, height, 0.01);
     camera.position.lerp(goal, k);
     controls.target.lerp(new Vector3(), k);
     controls.update();
-    settled.current = camera.position.distanceTo(goal) < 0.05;
+    // The controls may not allow exactly this spot, so the flight also ends by itself.
+    if (camera.position.distanceTo(goal) < 0.05 || flown.current > 1.5) settled.current = true;
   });
 
   useEffect(() => {
@@ -158,7 +193,19 @@ export function Targeting({
         if (!spot) return null;
         return (
           <group key={id}>
-            <Reticle spot={spot} hot={hot === id} />
+            {picking.calm ? (
+              <Frame spot={spot} hot={hot === id} color={picking.tag?.(id).free ? "#22c55e" : "#f8fafc"} />
+            ) : (
+              <Reticle spot={spot} hot={hot === id} />
+            )}
+            {/* what you are aiming at, and what it costs; below the target as seen from above */}
+            <Sign
+              // Sized by the field, so it follows the screen and the zoom.
+              width={spot.room * (hot === id ? 1.35 : 0.9)}
+              at={[spot.x, 1.9, spot.z + spot.room * 0.48]}
+              lines={[spot.field.name || spot.field.type.replaceAll("_", " "), ...(picking.tag ? [picking.tag(id).text] : [])]}
+              back={picking.tag ? (picking.tag(id).free ? "#15803d" : picking.calm ? "#475569" : "#dc2626") : "#475569"}
+            />
             {/* an easy area to hit, a little above the roofs */}
             <mesh
               position={[spot.x, 1.65, spot.z]}

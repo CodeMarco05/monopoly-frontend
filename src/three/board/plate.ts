@@ -17,42 +17,28 @@ function texture(width: number, height: number, draw: (g: CanvasRenderingContext
 export function plateTexture(o: {
   title: string;
   sub: string;
-  back: string;
-  text: string;
-  /** Group color of a property. Special fields are filled with it. */
   color: string;
   special: boolean;
-  /** Color of the player who owns it. */
-  owner?: string;
 }) {
-  return texture(512, 128, (g) => {
-    g.fillStyle = o.special ? o.color : (o.owner ?? o.back);
-    g.fillRect(0, 0, 512, 128);
-    if (!o.special) {
-      g.fillStyle = o.color;
-      g.fillRect(0, 0, 512, 20);
-    }
-    const light = o.special || !!o.owner;
-    g.strokeStyle = light ? "#ffffff" : o.text;
-    g.lineWidth = 8;
-    g.strokeRect(4, 4, 504, 120);
-    g.fillStyle = light ? "#ffffff" : o.text;
+  // The whole bottom of a field wears its street color, without a frame.
+  return texture(512, 168, (g) => {
+    g.fillStyle = o.color;
+    g.fillRect(0, 0, 512, 168);
     g.textAlign = "center";
     g.textBaseline = "middle";
-    g.font = "700 56px system-ui, sans-serif";
-    // A dark edge keeps white writing readable on light player colors.
+    g.lineJoin = "round";
+    // A dark edge keeps white writing readable on light street colors.
     const write = (text: string, y: number) => {
-      if (o.owner) {
-        g.lineWidth = 7;
-        g.lineJoin = "round";
-        g.strokeStyle = "rgba(0,0,0,0.65)";
-        g.strokeText(text, 256, y, 480);
-      }
+      g.lineWidth = 7;
+      g.strokeStyle = "rgba(0,0,0,0.6)";
+      g.strokeText(text, 256, y, 480);
+      g.fillStyle = "#ffffff";
       g.fillText(text, 256, y, 480);
     };
-    write(o.title, o.special ? 46 : 58);
-    g.font = "600 36px system-ui, sans-serif";
-    write(o.sub, o.special ? 96 : 102);
+    g.font = "700 60px system-ui, sans-serif";
+    write(o.title, o.special ? 62 : 66);
+    g.font = "600 40px system-ui, sans-serif";
+    write(o.sub, o.special ? 122 : 126);
   });
 }
 

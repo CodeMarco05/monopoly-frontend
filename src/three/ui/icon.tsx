@@ -1,5 +1,8 @@
 "use client";
 
+import { FIGURES, type FigureId } from "@/three/avatar/figures";
+import { SPARE } from "@/three/avatar/avatar";
+import { AVATARS, type AvatarId } from "@/lib/avatar";
 import { useSyncExternalStore } from "react";
 import {
   DirectionalLight,
@@ -32,6 +35,7 @@ const ACCENT: Record<ThemeId, string> = {
   medieval: "#c0453a",
   roman: "#b02a30",
   modern: "#e5484d",
+  simple: "#4f6bed",
 };
 
 const SURFACES: Record<string, Surface> = {
@@ -258,4 +262,33 @@ export function FieldIcon({ id, order, price = 100, size = 72, className }: { id
     );
   };
   return <Picture subscribe={subscribe} source={source} size={size} className={className} />;
+}
+
+/** A picture of one of the figures you can play as. */
+export function FigureIcon({ id, seat = 0, color, size = 72 }: { id: AvatarId; seat?: number; color: string; size?: number }) {
+  const theme = useTheme();
+  const look = LOOKS[theme];
+  const { file } = AVATARS[id];
+  const paint = (s: string): Surface =>
+    s === "team" ? { color, metal: 0.3, rough: 0.4 } : (look.surfaces[s] ?? SURFACES[s] ?? { color: "#cccccc" });
+  const source = () => {
+    if (!file) return render(`${theme}|token${seat}|${color}`, (k) => look.tokens.token(k, seat), paint);
+    if (file.startsWith("built:")) return render(`${theme}|figure|${id}|${color}`, FIGURES[file.slice(6) as FigureId], paint);
+    const key = `figure|${id}`;
+    const cached = pictures.get(key);
+    if (cached !== undefined || loading.has(key)) return cached ?? "";
+    loading.add(key);
+    loader.loadAsync(`/models/${file}`).then(
+      (loaded) => {
+        loaded.scene.traverse((o) => {
+          if (SPARE.test(o.name)) o.visible = false;
+        });
+        shoot(key, loaded.scene);
+        listeners.forEach((l) => l());
+      },
+      () => {}, // the picture just stays away
+    );
+    return "";
+  };
+  return <Picture subscribe={subscribe} source={source} size={size} />;
 }

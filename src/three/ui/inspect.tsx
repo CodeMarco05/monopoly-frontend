@@ -1,5 +1,6 @@
 "use client";
 
+import { outside } from "@/lib/sizes";
 import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 
@@ -32,7 +33,7 @@ export function Inspect({
       ref={ref}
       aria-label={title}
       onClose={onClose}
-      onClick={(e) => e.target === ref.current && onClose()}
+      onPointerDown={(e) => outside(e) && onClose()}
       className="inspect m-auto w-[min(62rem,94vw)] overflow-hidden rounded-2xl border bg-card p-0 text-card-foreground shadow-2xl"
     >
       <div className="grid max-h-[86vh] md:grid-cols-[1.4fr_1fr]">

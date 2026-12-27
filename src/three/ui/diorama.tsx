@@ -48,7 +48,7 @@ function Island({ scene, theme }: { scene: SceneName; theme: ThemeId }) {
       <mesh position={[0, -0.13, 0]} material={material(look.slab)} receiveShadow dispose={null}>
         <cylinderGeometry args={[1.5, 1.3, 0.26, 40]} />
       </mesh>
-      <Water outline={POND} theme={theme} y={0.012} />
+      {!look.flat && <Water outline={POND} theme={theme} y={0.012} />}
       <Built model={model} look={look} />
       {assets && (
         <>

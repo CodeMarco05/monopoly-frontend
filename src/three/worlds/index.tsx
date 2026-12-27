@@ -6,12 +6,15 @@ import { medieval } from "./medieval";
 import { modern } from "./modern";
 import type { TokenWorld, World } from "./parts";
 import { roman } from "./roman";
+import { simple } from "./simple";
 
 export type Look = {
   tokens: TokenWorld;
   /** Downloaded models. Without them, `built` draws everything in code. */
   assets?: Assets;
   built?: World;
+  /** No scenery, figures or textures: just the board. */
+  flat?: boolean;
   sky: string;
   ground: Surface;
   slab: Surface;
@@ -56,6 +59,19 @@ const shared: Record<string, Surface> = {
 };
 
 export const LOOKS: Record<ThemeId, Look> = {
+  simple: {
+    tokens: simple,
+    built: simple,
+    flat: true,
+    sky: "#eef1f4",
+    ground: { color: "#e3e7ec" },
+    slab: { color: "#ffffff" },
+    road: { color: "#c5ccd6" },
+    chevron: { color: "#6b7685" },
+    plate: { back: "#ffffff", text: "#111827" },
+    sun: { color: "#ffffff", strength: 1.4, ambient: 1.9 },
+    surfaces: { ...shared, paper: { color: "#f1f4f8" }, ink: { color: "#64748b" }, go: { color: "#1f9d55" } },
+  },
   medieval: {
     tokens: medieval,
     assets: ASSETS.medieval,

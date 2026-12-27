@@ -1,5 +1,6 @@
 "use client";
 
+import { useEscape } from "@/hooks/use-escape";
 import { useAvatar } from "@/lib/avatar";
 import { MapControls } from "@react-three/drei";
 import { Canvas } from "@react-three/fiber";
@@ -7,9 +8,10 @@ import { useMemo, useRef, useState, type ComponentRef } from "react";
 import { Vector3 } from "three";
 import { Button } from "@/components/ui/button";
 import { useTheme } from "@/lib/theme";
+import { useView } from "@/lib/view";
+import { Signs } from "./signs";
 import type { Damage, LogEntry, MapDefinition, PlayerState } from "@/lib/types";
 import { Actors } from "./actors";
-import { Dice } from "./dice";
 import { Money } from "./money";
 import { Follow } from "./follow";
 import { FieldInspect, PlayerInspect } from "./inspectors";
@@ -38,8 +40,6 @@ export type SceneProps = {
   forSale?: string;
   auction?: string;
   targets?: string[];
-  /** A new `key` rolls the dice again. */
-  roll?: { key: number; values: number[] };
   selected?: string;
   /** The log entry being shown, to act it out. */
   event?: LogEntry;
@@ -65,7 +65,6 @@ export default function Scene({
   forSale,
   auction,
   targets = [],
-  roll,
   selected,
   event,
   onSelect,
@@ -75,6 +74,7 @@ export default function Scene({
   className = "h-[70vh]",
 }: SceneProps) {
   const theme = useTheme();
+  const [prefs] = useView();
   const avatar = useAvatar();
   const look = LOOKS[theme];
   const layout = useMemo(() => layoutBoard(definition), [definition]);
@@ -84,8 +84,12 @@ export default function Scene({
   const [wantsFollow, setFollow] = useState(true);
   const [picked, setPicked] = useState<string>();
   const chosen = selected ?? picked;
+  useEscape(() => setPicked(undefined));
+  // Picking a property lights up the rest of its group.
+  const chosenField = definition.fields?.find((f) => f.id === chosen);
+  const group = chosenField?.type === "property" ? chosenField.color : undefined;
   const canFollow = !showcase && current !== undefined && !!players[current];
-  const drama = !picking && !showcase && isDrama(event);
+  const drama = !picking && !showcase && isDrama(event) && prefs.zoom;
   const follow = canFollow && wantsFollow && !picking && !drama;
 
   // Far enough to see the whole board.
@@ -105,7 +109,6 @@ export default function Scene({
   // Moving the board by hand takes the camera off the player.
   const press = useRef<{ x: number; y: number }>(null);
 
-  const sides = Number(definition.settings?.dice_sides ?? 6);
 
   const [inspected, setInspected] = useState<{ field?: string; seat?: number }>();
 
@@ -121,8 +124,22 @@ export default function Scene({
       auction: id === auction,
       target: targets.includes(id),
       selected: id === chosen,
+      grouped: !!group && id !== chosen && layout.byId.get(id)?.field.color === group,
       damaged: damage[id]?.percent,
+      // Only in a game: previews of a map show every building.
+      vacant: prefs.bare && players.length > 0 && owner < 0 && layout.byId.get(id)?.field.type === "property",
     };
+  };
+  const signLines = (id: string) => {
+    const field = layout.byId.get(id)!.field;
+    const { owner } = tileState(id);
+    const p = field.props ?? {};
+    return [
+      field.name || field.type.replaceAll("_", " "),
+      ...(prefs.signPrice && field.type === "property" ? [`${p.price ?? "?"} · rent ${p.rent ?? "?"}`] : []),
+      ...(prefs.signPrice && field.type === "tax" && p.amount !== undefined ? [`pay ${p.amount}`] : []),
+      ...(prefs.signOwner && owner ? [owner.name] : []),
+    ];
   };
   const kindOrder = (index: number) =>
     layout.spots.slice(0, index).filter((s) => s.field.type === layout.spots[index].field.type).length;
@@ -198,8 +215,12 @@ export default function Scene({
           );
         })}
         <Roads layout={layout} look={look} theme={theme} />
-        <Scenery layout={layout} look={look} theme={theme} />
-        <Lake layout={layout} look={look} theme={theme} />
+        {!look.flat && prefs.scenery && (
+          <>
+            <Scenery layout={layout} look={look} theme={theme} />
+            <Lake layout={layout} look={look} theme={theme} />
+          </>
+        )}
         <Tokens
           layout={layout}
           look={look}
@@ -214,14 +235,10 @@ export default function Scene({
           houses={houses}
         />
         {picking && <Targeting layout={layout} picking={picking} height={distance * 1.15} standing={{ houses, damage }} />}
-        <Money event={event} layout={layout} players={players} names={playerNames} />
+        {prefs.money && <Money event={event} layout={layout} players={players} />}
+        {prefs.signs && <Signs layout={layout} lines={(id) => signLines(id)} color={(id) => (tileState(id).owner ? layout.byId.get(id)?.field.color || "#3b6fd4" : undefined)} />}
         {drama && event && <Zoom event={event} layout={layout} players={players} />}
-        <Actors event={event} layout={layout} players={players} focus={focus} />
-        {roll && roll.values.length > 0 && (
-          <group position={follow ? [focusAt(layout, players, current).x, 0, focusAt(layout, players, current).z] : [0, 0, 0]}>
-            <Dice key={roll.key} values={roll.values} sides={sides} height={2.6} />
-          </group>
-        )}
+        {!look.flat && prefs.actors && <Actors event={event} layout={layout} players={players} focus={focus} />}
 
         <MapControls
           ref={controls}
@@ -259,9 +276,9 @@ export default function Scene({
               Rotate
             </Button>
           </div>
-          <p className="pointer-events-none absolute bottom-2 left-2 rounded bg-popover px-2 py-1 text-xs text-muted-foreground">
+          {prefs.hints && <p className="pointer-events-none absolute bottom-2 left-2 rounded bg-popover px-2 py-1 text-xs text-muted-foreground">
             Double-click to look closer · drag or WASD to move · right-drag or Q E to turn · scroll to zoom
-          </p>
+          </p>}
         </>
       )}
     </div>
@@ -294,11 +311,6 @@ export default function Scene({
     )}
     </>
   );
-}
-
-function focusAt(layout: ReturnType<typeof layoutBoard>, players: PlayerState[], current?: number) {
-  const spot = layout.byId.get(players[current ?? -1]?.position ?? "");
-  return { x: spot?.x ?? 0, z: spot?.z ?? 0 };
 }
 
 /** The ground is one big disc: repeat its texture instead of stretching it. */
