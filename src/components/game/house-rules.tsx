@@ -1,5 +1,6 @@
 "use client";
 
+import { outside } from "@/lib/sizes";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -63,7 +64,7 @@ export function HouseRules({
       ref={ref}
       aria-label="House rules"
       onClose={onClose}
-      onClick={(e) => e.target === ref.current && onClose()}
+      onPointerDown={(e) => outside(e) && onClose()}
       className="inspect m-auto w-[min(68rem,96vw)] overflow-hidden rounded-2xl border bg-card p-0 text-card-foreground shadow-2xl"
     >
       <div className="flex h-[min(40rem,90vh)] flex-col gap-3 p-5">

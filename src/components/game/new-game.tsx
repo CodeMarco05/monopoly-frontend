@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import { Icon, PlaceIcon } from "@/three/ui/icon";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -68,22 +69,16 @@ export function NewGame({ maps, error }: { maps?: MapSummary[] | null; error?: A
           </div>
           <div className="col-span-1! flex min-w-0 flex-col gap-1">
             <Label htmlFor="map_id">Map</Label>
-            <select
+            <Select
               id="map_id"
-              required
-              value={mapId}
-              onChange={(e) => {
-                setPicked(e.target.value);
+              value={mapId ?? ""}
+              placeholder="Pick a map"
+              onChange={(v) => {
+                setPicked(v);
                 setRules({}); // each map has its own defaults
               }}
-              className="h-8 rounded-lg border bg-background px-2 text-sm"
-            >
-              {maps?.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </select>
+              options={(maps ?? []).map((m) => ({ value: m.id, label: m.name }))}
+            />
             <ErrorText error={error} />
             {maps !== undefined && !maps?.length && (
               <p className="text-sm">

@@ -54,32 +54,3 @@ export function moneyFlow(e: LogEntry): { from: string | null; to: string | null
       return { from: e.player, to: null, amount };
   }
 }
-
-const MEANING: Record<string, string> = {
-  salary: "The bonus for coming past Start.",
-  paid_rent: "Whoever stops on a field pays its owner.",
-  paid_tax: "Tax goes to the bank.",
-  sent_to_prison: "Stays there until bail is paid or the turns are served.",
-  left_prison: "Free to roll again.",
-  bought: "Others now pay rent here.",
-  skipped: "It stays unsold.",
-  auction_started: "Everyone can bid. The highest bid gets it.",
-  auction_won: "Others now pay rent here.",
-  built: "The rent here goes up.",
-  bought_dice: "Better throws until the turn ends.",
-  robber_hired: "Will the robbery work?",
-  robbery_failed: "Nothing is taken, and the robber's price is lost.",
-  lot_stolen: "The property and its houses now belong to the thief.",
-  house_destroyed: "One house is gone, so the rent drops.",
-  attack: "Price and rent are cut on the fields that were hit.",
-  value_restored: "Price and rent are back to normal.",
-  loan_taken: "Paid back in instalments at the end of each turn.",
-  loan_payment: "The instalment of this turn.",
-  loan_repaid: "This debt is gone.",
-  trade_proposed: "It waits for an answer in the Trade tab.",
-  trade_accepted: "Money and properties changed hands.",
-  route_taken: "Turning at a crossing.",
-};
-
-/** What an entry means for the game, in one sentence. */
-export const meaning = (e: LogEntry) => MEANING[e.type];

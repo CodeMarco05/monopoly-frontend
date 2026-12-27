@@ -1,5 +1,6 @@
 "use client";
 
+import { PACE, useView } from "@/lib/view";
 import { useEffect, useState } from "react";
 import type { GameState, LogEntry, PlayerState } from "@/lib/types";
 
@@ -34,7 +35,8 @@ const walks = (e: LogEntry) => e.type === "moved" || e.type === "sent_to_prison"
  * Plays the log of a new state entry by entry. Until it is through, players
  * are shown where they were at that point of the move.
  */
-export function usePlayback(state: GameState | undefined, hurry = false) {
+export function usePlayback(state: GameState | undefined, hurry = false, rate = 1) {
+  const [{ speed }] = useView();
   const log = state?.state.log ?? [];
   const version = state?.version;
   const [at, setAt] = useState({ version, step: log.length });
@@ -51,10 +53,10 @@ export function usePlayback(state: GameState | undefined, hurry = false) {
     if (!entry) return;
     const timer = setTimeout(
       () => setAt((a) => ({ ...a, step: a.step + 1 })),
-      hurry && entry.type !== "moved" && !BIG.has(entry.type) ? HURRIED : (PAUSE[entry.type] ?? USUAL),
+      (hurry && entry.type !== "moved" && !BIG.has(entry.type) ? HURRIED : (PAUSE[entry.type] ?? USUAL)) * (PACE[speed] / rate),
     );
     return () => clearTimeout(timer);
-  }, [entry, hurry]);
+  }, [entry, hurry, speed, rate]);
 
   let players: PlayerState[] = state?.state.players ?? [];
   if (playing) {

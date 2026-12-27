@@ -1,6 +1,7 @@
 "use client";
 
 // The title deed of the field you clicked, framed in the style of the world.
+import { remember } from "@/lib/sizes";
 import { Button } from "@/components/ui/button";
 import type { Damage, Field } from "@/lib/types";
 import { Icon } from "@/three/ui/icon";
@@ -20,6 +21,9 @@ export function FieldCard({
   houses,
   owner,
   damage,
+  onBuild,
+  blocked,
+  busy,
   onClose,
 }: {
   field: Field;
@@ -27,6 +31,11 @@ export function FieldCard({
   houses: number;
   owner?: { name: string; color: string; you: boolean };
   damage?: Damage;
+  /** Given while you may add a house here. */
+  onBuild?: () => void;
+  /** Why you may not, on a field of yours that takes houses. */
+  blocked?: string;
+  busy?: boolean;
   onClose: () => void;
 }) {
   const kind = KINDS[field.type] ?? KINDS.plain;
@@ -45,8 +54,9 @@ export function FieldCard({
 
   return (
     <section
+      ref={remember("deed")}
       aria-label="Field details"
-      className="deed absolute bottom-2 left-2 z-20 flex max-h-[calc(100%-4rem)] w-64 flex-col overflow-y-auto text-sm animate-in fade-in slide-in-from-bottom-4"
+      className="deed absolute bottom-2 left-2 z-20 flex max-h-[calc(100%-4rem)] w-64 max-w-[90%] min-w-48 resize-x flex-col overflow-y-auto text-sm animate-in fade-in slide-in-from-bottom-4"
     >
       <header className="flex items-center gap-2 px-3 py-2 text-white" style={{ background: color }}>
         <Icon name={start ? "flag" : kind.icon} size={46} className="icon-float" />
@@ -100,6 +110,15 @@ export function FieldCard({
         )}
         {damage && <p className="text-xs text-red-500">Damaged by an attack: {damage.percent} % off.</p>}
         <p className="text-xs text-muted-foreground">Double-click the field to look closer.</p>
+        {(onBuild || blocked) && (
+          <>
+            <Button className="shrink-0 bg-emerald-600 text-white hover:bg-emerald-700" disabled={busy || !onBuild} onClick={onBuild}>
+              <Icon name="hammer" size={20} />
+              Build a house{p.house_cost !== undefined && ` for ${p.house_cost}`}
+            </Button>
+            {!onBuild && <p className="text-xs text-amber-600">{blocked}</p>}
+          </>
+        )}
         <Button size="sm" variant="outline" onClick={onClose}>
           Close
         </Button>

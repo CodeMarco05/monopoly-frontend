@@ -23,6 +23,7 @@ export function Routes({
   routes,
   disabled,
   connections,
+  cash,
   fieldName,
   onAct,
   onTarget,
@@ -30,6 +31,8 @@ export function Routes({
   options: Option[];
   /** Of the board, in case the option leaves out where a way leads. */
   connections: Connection[];
+  /** What you hold, to tell what another way would cost. */
+  cash: number;
   /** Your own routes, by crossing. */
   routes: Record<string, Route>;
   disabled: boolean;
@@ -52,7 +55,15 @@ export function Routes({
   };
   const ways = crossings.flatMap(waysOf);
   const at = (lot: string) => ways.find((w) => w.to === lot)!;
-  const cost = crossings[0]?.cost_percent;
+  const cost = crossings[0]?.cost_percent ?? 0;
+  // A share of the cash you have when you get there, so only about this much.
+  const price = `about ${Math.round((cash * cost) / 100)}`;
+  /** The way that comes next in turn costs nothing. */
+  const isNext = (field: string, direction: string) => {
+    const crossing = crossings.find((c) => c.field === field);
+    const next = (crossing?.route ?? routes[field])?.next ?? (crossing && waysOf(crossing)[0]?.direction);
+    return direction === next;
+  };
 
   return (
     <section aria-label="Crossings" className="flex flex-wrap items-center gap-2 text-xs">
@@ -65,7 +76,11 @@ export function Routes({
           <p key={c.field} className="flex items-center gap-1">
             <span>
               At {fieldName(c.field)} → <strong>{way && fieldName(way.to)}</strong>
-              {route?.override ? " (paid)" : ""}
+              {route?.override && !isNext(c.field, route.override) ? (
+                <span className="font-semibold text-destructive"> · you pay {price} when you pass</span>
+              ) : (
+                <span className="text-muted-foreground"> · free</span>
+              )}
             </span>
             {clearable.includes(c.field) && (
               <Button size="xs" variant="ghost" disabled={disabled} onClick={() => onAct("clear_route", { field: c.field })}>
@@ -80,19 +95,24 @@ export function Routes({
           variant="outline"
           className="h-11 px-4 text-base"
           disabled={disabled}
-          title={`At crossings you take the ways in turn. Another way costs ${cost} % of your cash when you get there.`}
+          title={`At crossings you take the ways in turn. Another way costs ${cost} % of your cash when you get there, now ${price}.`}
           onClick={() =>
             onTarget({
               action: "set_route",
-              title: `Click the road to take (costs ${cost} % of your cash)`,
+              title: `Another way costs ${cost} % of your cash, ${price}`,
               lots: [...new Set(ways.map((w) => w.to))],
-              label: (lot) => `${fieldName(at(lot).field)}: ${at(lot).direction} to ${fieldName(lot)}`,
+              label: (lot) => `${fieldName(lot)} · ${isNext(at(lot).field, at(lot).direction) ? "free" : `pay ${price}`}`,
+              tag: (lot) => {
+                const free = isNext(at(lot).field, at(lot).direction);
+                return { free, text: free ? "FREE" : `PAY ≈ ${Math.round((cash * cost) / 100)}` };
+              },
               params: (lot) => ({ field: at(lot).field, direction: at(lot).direction }),
             })
           }
         >
           <Icon name="flag" size={22} />
           Change my way
+          <span className="rounded bg-muted px-1.5 text-xs font-normal">{cost} % · {price}</span>
         </Button>
       )}
     </section>

@@ -1,5 +1,6 @@
 "use client";
 
+import { outside } from "@/lib/sizes";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { Option } from "@/lib/types";
@@ -162,7 +163,7 @@ function Cards({ onClose, children }: { onClose: () => void; children: React.Rea
       ref={ref}
       aria-label="Special moves"
       onClose={onClose}
-      onClick={(e) => e.target === ref.current && onClose()}
+      onPointerDown={(e) => outside(e) && onClose()}
       className="inspect m-auto max-h-[92vh] w-[min(56rem,94vw)] rounded-2xl border bg-card p-0 text-card-foreground shadow-2xl"
     >
       <div className="flex flex-col gap-4 p-5">

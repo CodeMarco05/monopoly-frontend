@@ -35,7 +35,7 @@ export function describe(
     house_destroyed: `${who}'s robber destroyed a house of ${other} on ${lot}`,
     trade_proposed: `${who} offered ${other} a trade`,
     trade_accepted: `${who} accepted the trade with ${other}`,
-    trade_rejected: `${who} rejected the trade`,
+    trade_rejected: `${who} rejected the trade with ${other}`,
     trade_cancelled: `${who} withdrew the offer`,
     route_taken:
       e.kind === "paid"

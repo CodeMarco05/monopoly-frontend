@@ -158,6 +158,8 @@ export type LogEntry = {
   percent?: number;
   dice?: number[];
   kind?: string;
+  /** On the trade entries. */
+  trade?: { id: number; from: string; to: string; give: Bundle; take: Bundle };
 };
 
 /** Left over from an attack; `until_turn` 0 means for the whole game. */
@@ -202,6 +204,14 @@ export type Standing = {
   score: number;
   form: "ahead" | "even" | "behind";
   values: Record<string, number>;
+  /** What each value added to or took from the score. */
+  points?: Record<string, number>;
+};
+
+/** `GET /games/{id}/ranking`: how the standings came about, move by move. */
+export type RankingHistory = {
+  factors: { name: string; weight: number }[];
+  history: { version: number; turn: number; standings: Standing[]; stats?: Record<string, Record<string, number>> }[];
 };
 
 export type Route = { next?: string; override?: string };

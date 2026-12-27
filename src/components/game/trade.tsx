@@ -1,5 +1,6 @@
 "use client";
 
+import { outside } from "@/lib/sizes";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -118,7 +119,10 @@ function Propose({
   onPropose,
   onClose,
   table,
+  start,
 }: {
+  /** An offer already begun: whom to ask, and for which property. */
+  start?: { to: string; lot: string };
   choices: ProposeChoices;
   meId: string;
   disabled: boolean;
@@ -129,10 +133,10 @@ function Propose({
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => ref.current?.showModal(), []);
   const partners = choices.partners ?? [];
-  const [chosen, setTo] = useState("");
+  const [chosen, setTo] = useState(start?.to ?? "");
   const partner = partners.find((p) => p.id === chosen) ?? partners[0];
   const [give, setGive] = useState<Bundle>({});
-  const [take, setTake] = useState<Bundle>({});
+  const [take, setTake] = useState<Bundle>(start ? { lots: [start.lot] } : {});
   // The game goes on while you think: drop what has changed hands since.
   const still = (bundle: Bundle, lots: string[], cash: number): Bundle => ({
     money: Math.min(bundle.money ?? 0, Math.max(0, cash)) || undefined,
@@ -147,7 +151,7 @@ function Propose({
       ref={ref}
       aria-label="Trade"
       onClose={onClose}
-      onClick={(e) => e.target === ref.current && onClose()}
+      onPointerDown={(e) => outside(e) && onClose()}
       className="inspect m-auto max-h-[94vh] w-[min(64rem,96vw)] rounded-2xl border bg-card p-0 text-card-foreground shadow-2xl"
     >
       <form
@@ -225,6 +229,30 @@ function Pieces({ bundle, table }: { bundle: Bundle; table: Table }) {
       })}
     </span>
   );
+}
+
+/** The trading table opened for one property somebody else holds. */
+export function TradeFor({
+  start,
+  options,
+  meId,
+  disabled,
+  onAct,
+  onClose,
+  ...table
+}: Table & {
+  start: { to: string; lot: string };
+  options: Option[];
+  meId: string;
+  disabled: boolean;
+  onAct: (action: string, params?: unknown) => void;
+  onClose: () => void;
+}) {
+  const propose = options.find((o) => o.name === "propose_trade")?.choices as ProposeChoices | undefined;
+  const [known, setKnown] = useState(propose);
+  if (propose && propose !== known) setKnown(propose);
+  if (!known) return null;
+  return <Propose start={start} choices={known} meId={meId} table={table} disabled={disabled || !propose} onPropose={(p) => onAct("propose_trade", p)} onClose={onClose} />;
 }
 
 /** Open offers, and the form for a new one. */

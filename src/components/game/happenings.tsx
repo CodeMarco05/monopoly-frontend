@@ -1,11 +1,11 @@
 "use client";
 
-// Telling what happens: a big message while a move is shown, a recap after it,
-// and a log of everything since the start.
-import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
+// The log of everything since the start.
+import { DragHandle } from "@/components/ui/drag-handle";
+import { useStored } from "@/lib/sizes";
+import { useEffect, useState, useRef } from "react";
 import { api } from "@/lib/api";
-import { eventIcon, meaning, moneyFlow } from "@/lib/events";
+import { eventIcon, moneyFlow } from "@/lib/events";
 import { describe } from "@/lib/log";
 import type { GameState, LogEntry } from "@/lib/types";
 import { Icon } from "@/three/ui/icon";
@@ -41,60 +41,6 @@ function Line({ entry, names }: { entry: LogEntry; names: Names }) {
   );
 }
 
-/** How long the lines stay after the last thing happened. */
-const LINGER = 12000;
-/** How many lines the box holds; the log has all of them. */
-const LINES = 6;
-
-/** The last few things that happened, the newest explained. */
-export function Announcement({
-  current,
-  playing,
-  names,
-}: {
-  /** The entry being shown right now. */
-  current?: LogEntry;
-  playing: boolean;
-  names: Names;
-}) {
-  // Lines outlast their animation, and the next move, so they can be read.
-  const [feed, setFeed] = useState<{ entry: LogEntry; id: number }[]>([]);
-  if (current && current.type !== "moved" && text(current, names) && feed.at(-1)?.entry !== current) {
-    setFeed([...feed, { entry: current, id: (feed.at(-1)?.id ?? 0) + 1 }].slice(-LINES));
-  }
-
-  useEffect(() => {
-    if (playing || !feed.length) return;
-    const timer = setTimeout(() => setFeed([]), LINGER);
-    return () => clearTimeout(timer);
-  }, [playing, feed]);
-
-  if (!feed.length) return null;
-  const newest = feed[feed.length - 1].entry;
-  return (
-    <div className="pointer-events-none absolute top-14 right-2 left-2 z-20 flex justify-start">
-      <div role="status" className="pointer-events-auto flex w-[min(18rem,100%)] flex-col gap-0.5 rounded-lg border bg-popover px-2 py-1.5 text-xs shadow-lg">
-        <div className="flex items-center">
-          <p className="font-semibold">What just happened</p>
-          {!playing && (
-            <Button size="xs" variant="ghost" className="ml-auto h-5" onClick={() => setFeed([])}>
-              OK
-            </Button>
-          )}
-        </div>
-        <ul className="flex flex-col gap-0.5">
-          {feed.map(({ entry, id }, i) => (
-            <li key={id} className={i === feed.length - 1 ? "font-semibold" : "opacity-70"}>
-              <Line entry={entry} names={names} />
-            </li>
-          ))}
-        </ul>
-        {meaning(newest) && <p className="text-muted-foreground">{meaning(newest)}</p>}
-      </div>
-    </div>
-  );
-}
-
 /** Everything that has happened, newest first. */
 export function ActionLog({
   gameId,
@@ -107,6 +53,8 @@ export function ActionLog({
   playing: boolean;
   names: Names;
 }) {
+  const [height, setHeight] = useStored("monopoly.log");
+  const list = useRef<HTMLOListElement>(null);
   const [open, setOpen] = useState(true);
   const [history, setHistory] = useState<GameState[]>([]);
   const { version } = state;
@@ -138,7 +86,17 @@ export function ActionLog({
         <span className="ml-auto text-muted-foreground">{open ? "Hide" : `Show ${lines.length}`}</span>
       </button>
       {open && (
-        <ol tabIndex={0} className="flex h-36 flex-col gap-0.5 overflow-y-auto border-t p-1.5">
+        <DragHandle
+          axis="y"
+          label="Height of the log"
+          size={() => list.current!.offsetHeight}
+          min={60}
+          max={600}
+          onResize={(n) => setHeight(n === null ? null : String(n))}
+        />
+      )}
+      {open && (
+        <ol ref={list} tabIndex={0} style={height ? { height: `${height}px` } : undefined} className="flex h-36 flex-col gap-0.5 overflow-y-auto border-t p-1.5">
           {!lines.length && <li className="text-muted-foreground">Nothing has happened yet.</li>}
           {lines.map(({ entry, turn, key }, i) => (
             <li key={key} className="flex flex-col gap-0.5">

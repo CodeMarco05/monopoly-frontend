@@ -38,6 +38,8 @@ export type Target = {
   percent?: number;
   /** How a target reads in the list, if not just the field name. */
   label?: (lot: string) => string;
+  /** A price tag shown on the target itself. */
+  tag?: (lot: string) => { text: string; free: boolean };
   params: (lot: string) => unknown;
 };
 

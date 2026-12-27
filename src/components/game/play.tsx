@@ -1,18 +1,26 @@
 "use client";
 
-import { selectClass } from "@/components/maps/inspector";
+import { Report } from "./report";
+import { Payment } from "./payment";
+import { Auction } from "./auction";
+import { Estate } from "./estate";
+import { DiceBasket } from "@/three/board/basket";
+import { useView } from "@/lib/view";
+import { useStored } from "@/lib/sizes";
+import { DragHandle } from "@/components/ui/drag-handle";
+import { useEscape } from "@/hooks/use-escape";
+import { Select } from "@/components/ui/select";
 import { PieceDialog } from "@/three/avatar/piece-card";
 import { Icon } from "@/three/ui/icon";
 import { usePlayback } from "@/hooks/use-playback";
 import { useQueue } from "@/hooks/use-queue";
 import { TokenIcon } from "@/three/ui/icon";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { toast } from "sonner";
 import { ErrorText } from "@/components/layout/error-text";
 import { Board3D, hasWebGL } from "@/three/board/board-3d";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useApi } from "@/hooks/use-api";
 import { api, ApiError } from "@/lib/api";
 import type {
@@ -24,13 +32,13 @@ import type {
 } from "@/lib/types";
 import { Board, SEAT_COLORS } from "./board";
 import { FieldCard } from "./field-card";
-import { ActionLog, Announcement } from "./happenings";
+import { ActionLog } from "./happenings";
 import { Move, type Target } from "./moves";
 import { LOAN_MOVES, LoanPanel } from "./loans";
 import { Ranking, standingsOf } from "./ranking";
 import { ROUTE_MOVES, Routes } from "./routes";
 import { SPECIAL_MOVES, Specials } from "./specials";
-import { TRADE_MOVES, TradePanel } from "./trade";
+import { TRADE_MOVES, TradeFor, TradePanel } from "./trade";
 
 function statusText({ name, data }: { name: string; data?: unknown }) {
   const d = (data ?? {}) as { turns_left?: number; kind?: string };
@@ -61,13 +69,27 @@ export function Play({
   applyState: (s: GameState) => void;
   applyOptions: (o: Options) => void;
 }) {
+  // Opens by itself once, when the game is over.
+  const [report, setReport] = useState<boolean>();
+  const [side, setSide] = useStored("monopoly.side");
+  const aside = useRef<HTMLElement>(null);
   const board = useApi<MapDefinition>(`/games/${gameId}/board`);
   const [busy, setBusy] = useState(false);
-  const [flat, setFlat] = useState(() => !hasWebGL());
+  const [prefs, change] = useView();
+  // Without 3D support there is only the flat board.
+  const flat = prefs.flat || !hasWebGL();
   const [selected, setSelected] = useState<string>();
   const [aiming, setAiming] = useState<Target & { version: number }>();
   const [tab, setTab] = useState<(typeof TABS)[number]>("Players");
+  useEscape(() => {
+    setAiming(undefined);
+    setSelected(undefined);
+    setEstate(false);
+  });
   const [choosing, setChoosing] = useState(false);
+  // Looking over your own properties, and building on them.
+  const [estate, setEstate] = useState(false);
+  const [offer, setOffer] = useState<{ to: string; lot: string }>();
   const { shown: state, behind, next } = useQueue(latest);
   // Bots move faster than a turn can be watched: hurry when behind.
   const playback = usePlayback(state, behind > 1);
@@ -84,7 +106,7 @@ export function Play({
     );
   }
 
-  const { current, turn, last_roll, phases } = state.state;
+  const { current, phases } = state.state;
   // While a move is being shown, players stand where they were at that point.
   const players = playback.players;
   const fieldName = (id: string) =>
@@ -120,6 +142,43 @@ export function Play({
     setAiming(undefined);
     act(target.action, target.params(lot));
   };
+  const myLots = players.find((p) => p.id === meId)?.lots ?? [];
+  const buildable = (moves.find((m) => m.name === "build")?.choices as string[] | undefined) ?? [];
+  const build = (lot: string) => {
+    if (!busy && !playback.playing && buildable.includes(lot)) act("build", { lot });
+  };
+  /** Why a house cannot go on a field of yours; the server has the last word. */
+  const noBuilding = (id: string) => {
+    const field = board.data?.fields?.find((f) => f.id === id);
+    const max = field?.props?.house_rents?.length ?? 0;
+    if (!field || !max || !myLots.includes(id) || buildable.includes(id)) return;
+    const settings = board.data?.settings ?? {};
+    if (settings.building_enabled === false) return "Building is switched off in this game.";
+    if ((houses?.[id] ?? 0) >= max) return "It has all the houses it can take.";
+    const missing = field.props?.group
+      ? (board.data?.fields ?? []).filter((f) => f.props?.group === field.props?.group && !myLots.includes(f.id))
+      : [];
+    if (missing.length && !settings.build_without_group) return `You need the whole street group first. Missing: ${missing.map((f) => f.name).join(", ")}.`;
+    if (!running || players[current]?.id !== meId) return "You can build on your turn.";
+    const cost = field.props?.house_cost ?? 0;
+    if ((players.find((p) => p.id === meId)?.cash ?? 0) < cost) return `You need ${cost} cash for a house.`;
+    if (settings.even_building) return "Houses go up evenly: build on the rest of the group first.";
+    return "Building is not possible at this moment of your turn.";
+  };
+  // On the map, your properties are marked while you look them over.
+  const overview =
+    estate && !target
+      ? {
+          lots: myLots,
+          calm: true,
+          onPick: build,
+          tag: (lot: string) => {
+            const count = houses?.[lot] ?? 0;
+            const cost = board.data?.fields?.find((f) => f.id === lot)?.props?.house_cost;
+            return buildable.includes(lot) ? { free: true, text: `+ HOUSE ${cost ?? ""}` } : { free: false, quiet: true, text: `${count} ${count === 1 ? "house" : "houses"}` };
+          },
+        }
+      : undefined;
   const atRisk = players.filter((p) => p.id !== meId).flatMap((p) => p.lots ?? []);
   const move = (option: Option) => (
     <Move
@@ -137,11 +196,9 @@ export function Play({
     if (seat < 0) return;
     return { name: playerName(players[seat].id), color: SEAT_COLORS[seat % 8], you: players[seat].id === meId };
   };
-  const mainMoves = turnMoves.filter((m) => !SPECIAL_MOVES.includes(m.name) && !ROUTE_MOVES.includes(m.name));
-  const hasCrossings = (board.data.connections ?? []).some(
-    (c, i, all) => all.findIndex((o) => o.from === c.from) !== i,
-  );
-  const canBorrow = moves.some((m) => m.name === "take_loan");
+  // Bidding has its own box.
+  const mainMoves = turnMoves.filter((m) => !SPECIAL_MOVES.includes(m.name) && !ROUTE_MOVES.includes(m.name) && m.name !== "bid" && m.name !== "pass");
+  const auction = running && phase?.name === "auction" ? phase.data : undefined;
   const mine = players.findIndex((p) => p.id === meId);
   const damage = state.state.data?.damage;
   const names = {
@@ -186,24 +243,48 @@ export function Play({
   }
 
   return (
-    <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_21rem] lg:grid-rows-[minmax(0,1fr)]">
+    <div
+      className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_var(--side,21rem)] lg:grid-rows-[minmax(0,1fr)]"
+      style={side ? ({ "--side": `${side}px` } as React.CSSProperties) : undefined}
+    >
       <div className="relative min-h-[24rem] min-w-0">
           {hasWebGL() && (
             <div className="absolute top-2 right-2 z-10 flex gap-1">
+              {mine >= 0 && (
+                <Button size="sm" variant={estate ? "default" : "secondary"} aria-pressed={estate} onClick={() => setEstate(!estate)}>
+                  <Icon name="house" size={20} />
+                  My properties
+                </Button>
+              )}
               {mine >= 0 && (
                 <Button size="sm" variant="secondary" onClick={() => setChoosing(true)}>
                   <Icon name="person" size={20} />
                   My figure
                 </Button>
               )}
-              <Button size="sm" variant="secondary" onClick={() => setFlat(!flat)}>
+              <Button size="sm" variant="secondary" onClick={() => change({ flat: !flat })}>
                 {flat ? "Show 3D" : "Show 2D"}
               </Button>
             </div>
           )}
+          {/* room below for the buttons, so they cover no field */}
           {flat ? (
-            <div className="grid h-full place-items-center overflow-hidden [&_svg]:max-h-full">
-              <Board definition={board.data} players={players} houses={houses} />
+            <div
+              className={`grid h-full grid-rows-[minmax(0,1fr)] place-items-center overflow-hidden [&_svg]:max-h-full ${auction ? "pb-52" : target ? "pb-14" : mainMoves.length > 0 || turnMoves.some((m) => ROUTE_MOVES.includes(m.name)) ? "pb-32" : ""}`}
+            >
+              <Board
+                definition={board.data}
+                players={players}
+                houses={houses}
+                names={players.map((p) => playerName(p.id))}
+                selected={selected}
+                targets={target?.lots ?? overview?.lots ?? targets}
+                forSale={phase?.name === "offer" ? lot : undefined}
+                auction={phase?.name === "auction" ? lot : undefined}
+                onSelect={setSelected}
+                onPick={target ? pick : overview?.onPick}
+                tag={target?.tag ?? overview?.tag}
+              />
             </div>
           ) : (
             <Board3D
@@ -217,14 +298,32 @@ export function Play({
               damage={damage}
               gameId={gameId}
               mine={mine}
-              picking={target && { lots: target.lots, radius: target.radius, percent: target.percent, onPick: pick }}
+              picking={target ? { lots: target.lots, radius: target.radius, percent: target.percent, tag: target.tag, onPick: pick } : overview}
               forSale={phase?.name === "offer" ? lot : undefined}
               auction={phase?.name === "auction" ? lot : undefined}
               targets={targets}
-              roll={playback.roll}
               event={playback.entry}
               selected={selected}
               onSelect={setSelected}
+            />
+          )}
+          {auction && (
+            <Auction
+              key={String(auction.lot)}
+              lot={fieldName(String(auction.lot))}
+              color={board.data.fields?.find((f) => f.id === auction.lot)?.color || "#334155"}
+              price={board.data.fields?.find((f) => f.id === auction.lot)?.props?.price}
+              high={Number(auction.high_bid ?? 0)}
+              bidder={String(auction.high_bidder ?? "")}
+              passed={(auction.passed as string[] | undefined) ?? []}
+              players={players.map((p, seat) => ({ id: p.id, cash: p.cash, color: SEAT_COLORS[seat % 8], seat }))}
+              meId={meId}
+              bid={turnMoves.find((m) => m.name === "bid")}
+              canPass={turnMoves.some((m) => m.name === "pass")}
+              disabled={busy}
+              playerName={playerName}
+              onBid={(amount) => act("bid", { amount })}
+              onPass={() => act("pass")}
             />
           )}
           {!target && (mainMoves.length > 0 || turnMoves.some((m) => ROUTE_MOVES.includes(m.name))) && (
@@ -234,6 +333,7 @@ export function Play({
                 <Routes
                   options={turnMoves}
                   connections={board.data.connections ?? []}
+                  cash={players.find((p) => p.id === meId)?.cash ?? 0}
                   routes={state.state.data?.routes?.[meId] ?? {}}
                   disabled={busy || playback.playing}
                   fieldName={fieldName}
@@ -247,25 +347,22 @@ export function Play({
             <div className="absolute inset-x-0 bottom-1.5 z-30 flex justify-center px-2" onKeyDown={(e) => e.key === "Escape" && setAiming(undefined)}>
               <div className="flex max-w-full items-center gap-3 rounded-2xl border bg-popover px-3 py-1 text-sm shadow-lg">
                 <strong className="min-w-0 truncate" title={target.title}>{target.title}</strong>
-                <select aria-label="Target field" className={`${selectClass} w-44! shrink-0`} value="" onChange={(e) => e.target.value && pick(e.target.value)}>
-                  <option value="">Click a target, or choose…</option>
-                  {target.lots.map((id) => (
-                    <option key={id} value={id}>
-                      {target.label?.(id) ?? fieldName(id)}
-                    </option>
-                  ))}
-                </select>
+                <Select
+                  label="Target field"
+                  className="w-44 shrink-0"
+                  placeholder="Click a target, or choose…"
+                  value=""
+                  onChange={pick}
+                  options={target.lots.map((id) => ({ value: id, label: target.label?.(id) ?? fieldName(id) }))}
+                />
                 <Button size="sm" variant="ghost" autoFocus onClick={() => setAiming(undefined)}>
                   Cancel
                 </Button>
               </div>
             </div>
           )}
-          <Announcement
-            current={playback.entry}
-            playing={playback.playing}
-            names={names}
-          />
+          {hasWebGL() && !estate && <DiceBasket roll={playback.roll} sides={Number(board.data.settings?.dice_sides ?? 6)} />}
+          <Payment current={playback.entry} seatOf={(id) => players.findIndex((p) => p.id === id)} name={playerName} color={names.color} meId={meId} fieldName={fieldName} />
           {info && (
             <FieldCard
               field={info}
@@ -273,83 +370,101 @@ export function Play({
               houses={houses?.[info.id] ?? 0}
               owner={ownerOf(info.id)}
               damage={damage?.[info.id]}
+              onBuild={buildable.includes(info.id) ? () => build(info.id) : undefined}
+              blocked={noBuilding(info.id)}
+              busy={busy || playback.playing}
               onClose={() => setSelected(undefined)}
             />
           )}
       </div>
 
+      {(report ?? (!running && !playback.playing)) && (
+        <Report
+          gameId={gameId}
+          over={!running}
+          seatOf={(id) => players.findIndex((p) => p.id === id)}
+          playerName={playerName}
+          onClose={() => setReport(false)}
+        />
+      )}
+      {offer && running && (
+        <TradeFor
+          start={offer}
+          options={options?.version === latest?.version ? (options?.options ?? []) : []}
+          meId={meId}
+          disabled={busy}
+          onAct={(action, params) => act(action, params, latest?.version)}
+          onClose={() => setOffer(undefined)}
+          fields={board.data.fields ?? []}
+          houses={latest?.state.data?.houses}
+          playerName={playerName}
+          seat={(id) => {
+            const index = Math.max(0, players.findIndex((p) => p.id === id));
+            return { index, color: SEAT_COLORS[index % 8] };
+          }}
+        />
+      )}
       {choosing && <PieceDialog seat={mine} color={SEAT_COLORS[mine % 8]} onClose={() => setChoosing(false)} />}
 
-      <aside className="flex min-h-0 flex-col gap-2">
-        <Card size="sm" className="max-h-[40%] shrink-0 overflow-y-auto">
-          <CardHeader>
-            <p className="text-sm text-muted-foreground">Turn {turn}</p>
-            <CardTitle className="text-xl">
-              {!running
-                ? "Game over"
-                : players[current]?.id === meId
-                  ? "Your turn"
-                  : `${playerName(players[current]?.id)} is playing`}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-2 empty:hidden">
-            {!!last_roll?.length && (
-              <div className="flex items-center gap-2" aria-label={`Rolled ${last_roll.join(" and ")}`}>
-                {last_roll.map((value, i) => (
-                  <span key={i} className="grid size-8 place-items-center rounded-lg border bg-background text-lg font-bold">
-                    {value}
-                  </span>
-                ))}
-                <span className="ml-1 text-sm text-muted-foreground">
-                  = {last_roll.reduce((a, b) => a + b, 0)}
-                </span>
-              </div>
-            )}
-            {phase?.name === "offer" && (
-              <p className="rounded-lg bg-muted p-3 text-sm">
-                <strong>{fieldName(String(phase.data?.lot))}</strong> is for sale for{" "}
-                {String(phase.data?.price)}.
-              </p>
-            )}
-            {phase?.name === "auction" && (
-              <p className="rounded-lg bg-muted p-3 text-sm">
-                Auction for <strong>{fieldName(String(phase.data?.lot))}</strong>: highest bid{" "}
-                {String(phase.data?.high_bid)} by {playerName(phase.data?.high_bidder)}.
-              </p>
-            )}
-            {phase?.name === "move" && (
-              <p className="rounded-lg bg-muted p-3 text-sm">
-                {String(phase.data?.steps_left)} steps left. Choose a way.
-              </p>
-            )}
-            <div className="flex flex-col gap-2 [&>button]:h-9 [&>button]:w-full [&>button]:shrink-0">
-              {running && state.state.rolled && players[current]?.id === meId && hasCrossings && (
-                <p className="text-xs text-muted-foreground">Your way at crossings can only be changed before you roll.</p>
-              )}
-              <Specials
-                options={turnMoves}
-                disabled={busy || playback.playing}
-                atRisk={atRisk}
-                cooldowns={(running && players.find((p) => p.id === meId)?.cooldowns) || {}}
-                settings={board.data.settings ?? {}}
-                onAct={act}
-                onTarget={(t) => setAiming({ ...t, version: state.version })}
-              />
-              {canBorrow && (
-                <Button variant="outline" onClick={() => setTab("Bank")}>
-                  <Icon name="bank" size={22} />
-                  Go to the bank
-                </Button>
-              )}
-              {!turnMoves.length && (
-                <p className="text-sm text-muted-foreground">
-                  {running ? "Waiting for the others…" : "No more moves."}
-                </p>
-              )}
-            </div>
-          </CardContent>
-        </Card>
+      <aside ref={aside} className="relative flex min-h-0 flex-col gap-2">
+        <DragHandle
+          axis="x"
+          label="Width of the side panel"
+          size={() => aside.current!.offsetWidth}
+          min={260}
+          max={640}
+          onResize={(n) => setSide(n === null ? null : String(n))}
+          className="absolute inset-y-0 -left-2.5 z-10 hidden lg:flex"
+        />
+        {/* one line for whose turn it is and the dice; more only when there is more to say */}
+        <section aria-label="Turn" className="flex shrink-0 [&:not(:has(button,p))]:hidden flex-col gap-1 rounded-lg border bg-card px-2.5 py-1.5 text-xs">
+          {phase?.name === "offer" && (
+            <p>
+              <strong>{fieldName(String(phase.data?.lot))}</strong> is for sale for {String(phase.data?.price)}.
+            </p>
+          )}
+          {phase?.name === "move" && <p>{String(phase.data?.steps_left)} steps left. Choose a way.</p>}
+          <div className="flex gap-1.5 empty:hidden [&>button]:h-7 [&>button]:flex-1">
+            <Specials
+              options={turnMoves}
+              disabled={busy || playback.playing}
+              atRisk={atRisk}
+              cooldowns={(running && players.find((p) => p.id === meId)?.cooldowns) || {}}
+              settings={board.data.settings ?? {}}
+              onAct={act}
+              onTarget={(t) => setAiming({ ...t, version: state.version })}
+            />
+          </div>
+        </section>
 
+        {estate ? (
+          <Estate
+            fields={board.data.fields ?? []}
+            lots={myLots}
+            houses={houses ?? {}}
+            buildable={buildable}
+            cash={players.find((p) => p.id === meId)?.cash ?? 0}
+            disabled={busy || playback.playing}
+            selected={selected}
+            onSelect={setSelected}
+            onBuild={build}
+            buyers={
+              running && options?.version === latest?.version
+                ? ((options?.options?.find((o) => o.name === "propose_trade")?.choices as { partners?: { id: string; cash: number; lots: string[] | null }[] } | undefined)?.partners ?? [])
+                : []
+            }
+            offers={(latest?.state.data?.trades?.open ?? []).filter((o) => o.from === meId)}
+            person={(id) => ({ name: playerName(id), color: SEAT_COLORS[Math.max(0, players.findIndex((p) => p.id === id)) % 8] })}
+            onSell={(to, lot, price) => act("propose_trade", { to, give: { lots: [lot] }, take: { money: price } }, latest?.version)}
+            ownerOf={(lot) => {
+              const seat = players.findIndex((p) => p.id !== meId && p.lots?.includes(lot));
+              return seat < 0 ? undefined : { id: players[seat].id, name: playerName(players[seat].id), color: SEAT_COLORS[seat % 8] };
+            }}
+            onTrade={running && options?.options?.some((o) => o.name === "propose_trade") ? (to, lot) => setOffer({ to, lot }) : undefined}
+            onClose={() => setEstate(false)}
+          />
+        ) : (
+          <>
         <div role="tablist" className="flex shrink-0 gap-1">
           {TABS.map((t) => (
             <Button key={t} role="tab" size="sm" aria-selected={tab === t} variant={tab === t ? "default" : "outline"} className="flex-1" onClick={() => setTab(t)}>
@@ -363,7 +478,8 @@ export function Play({
           {tab === "Players" && (
             <ul className="flex flex-col gap-1.5">
               {players.map((p, i) => {
-                const lots = p.lots ?? [];
+                const colorOf = (id: string) => board.data?.fields?.find((f) => f.id === id)?.color ?? "";
+                const lots = [...(p.lots ?? [])].sort((a, b) => colorOf(a).localeCompare(colorOf(b)));
                 const built = lots.reduce((sum, id) => sum + (houses?.[id] ?? 0), 0);
                 const rank = standingsOf(state).find((r) => r.player === p.id)?.rank;
                 const stats = Object.entries(p.stats ?? {});
@@ -449,6 +565,7 @@ export function Play({
           standings={standingsOf(state)}
           seatOf={(id) => players.findIndex((p) => p.id === id)}
           playerName={playerName}
+          onReport={() => setReport(true)}
         />
           )}
           {tab === "Trade" && (
@@ -471,6 +588,8 @@ export function Play({
         />
           )}
         </div>
+          </>
+        )}
         <ActionLog gameId={gameId} state={state} playing={playback.playing} names={names} />
       </aside>
     </div>
