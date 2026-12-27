@@ -7,6 +7,7 @@ export const THEMES = {
   medieval: "Middle Ages",
   roman: "Roman Empire",
   modern: "Everyday",
+  simple: "Simple",
 } as const;
 
 export type ThemeId = keyof typeof THEMES;

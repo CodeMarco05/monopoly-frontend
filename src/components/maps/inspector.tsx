@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,8 +19,6 @@ import { cn } from "@/lib/utils";
 import type { Connection, Field } from "@/lib/types";
 import type { Selection } from "./canvas";
 
-export const selectClass =
-  "h-8 w-full rounded-lg border bg-background px-2 text-sm text-foreground disabled:opacity-50";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -177,17 +176,12 @@ function FieldForm({
         />
       </Row>
       <Row label="Type">
-        <select
-          className={selectClass}
+        <Select
+          label="Type"
           value={field.type}
-          onChange={(e) => setType(e.target.value)}
-        >
-          {types.map((t) => (
-            <option key={t} value={t}>
-              {typeLabel(t)}
-            </option>
-          ))}
-        </select>
+          onChange={setType}
+          options={types.map((t) => ({ value: t, label: typeLabel(t) }))}
+        />
       </Row>
       <Row label="Color">
         <input
@@ -319,23 +313,15 @@ function FieldForm({
         {ways.map((c) => (
           <WayRow key={c.to} way={c} draft={draft} onCommit={onCommit} />
         ))}
-        <select
-          className={selectClass}
-          aria-label="Add connection to"
+        <Select
+          label="Add connection to"
+          placeholder="Add connection to…"
           value=""
-          onChange={(e) =>
-            onCommit(connect(draft, field.id, e.target.value))
-          }
-        >
-          <option value="">Add connection to…</option>
-          {draft.fields
+          onChange={(to) => onCommit(connect(draft, field.id, to))}
+          options={draft.fields
             .filter((f) => f.id !== field.id && !ways.some((c) => c.to === f.id))
-            .map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.name} ({f.id})
-              </option>
-            ))}
-        </select>
+            .map((f) => ({ value: f.id, label: `${f.name} (${f.id})` }))}
+        />
       </div>
 
       <div className="flex gap-2">

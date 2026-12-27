@@ -1,5 +1,7 @@
 "use client";
 
+import { ViewSettings } from "./view-settings";
+import { Select } from "@/components/ui/select";
 import { Icon, PlaceIcon } from "@/three/ui/icon";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -60,20 +62,17 @@ export function SiteHeader() {
         </Suspense>
         <PageBarSlot />
         <ServerDown />
-        <label className=" flex items-center gap-2 text-muted-foreground">
+        <ViewSettings />
+        <div className="flex items-center gap-2 text-muted-foreground">
           <span className="hidden sm:inline">World</span>
-          <select
-            className="h-8 rounded-lg border bg-background px-2 text-foreground"
+          <Select
+            label="World"
+            className="w-40"
             value={theme}
-            onChange={(e) => setTheme(e.target.value as ThemeId)}
-          >
-            {Object.entries(THEMES).map(([id, name]) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
+            onChange={(v) => setTheme(v as ThemeId)}
+            options={Object.entries(THEMES).map(([value, label]) => ({ value, label }))}
+          />
+        </div>
         {status === "in" && (
           <Button variant="ghost" size="sm" onClick={() => logout()}>
             <Icon name="door" size={22} />

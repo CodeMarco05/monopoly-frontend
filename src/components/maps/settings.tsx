@@ -1,7 +1,8 @@
 "use client";
 
 import type { Draft } from "@/lib/map-model";
-import { NumberInput, selectClass } from "./inspector";
+import { Select } from "@/components/ui/select";
+import { NumberInput } from "./inspector";
 
 // Used until the server's defaults are loaded.
 export const DEFAULT_SETTINGS: Record<string, unknown> = {
@@ -116,20 +117,16 @@ export function Settings({
             <label key={key} className="flex flex-col gap-1 text-sm">
               {LABELS[key] ?? key.replaceAll("_", " ")}
               {typeof fallback === "boolean" ? (
-                <select
-                  className={selectClass}
-                  value={value === undefined ? "" : String(value)}
-                  onChange={(e) =>
-                    set(
-                      key,
-                      e.target.value ? e.target.value === "true" : undefined,
-                    )
-                  }
-                >
-                  <option value="">Default ({fallback ? "yes" : "no"})</option>
-                  <option value="true">Yes</option>
-                  <option value="false">No</option>
-                </select>
+                <Select
+                  label={LABELS[key] ?? key.replaceAll("_", " ")}
+                  value={value === undefined ? "default" : String(value)}
+                  onChange={(v) => set(key, v === "default" ? undefined : v === "true")}
+                  options={[
+                    { value: "default", label: `Default (${fallback ? "yes" : "no"})` },
+                    { value: "true", label: "Yes" },
+                    { value: "false", label: "No" },
+                  ]}
+                />
               ) : (
                 <NumberInput
                   placeholder={`Default: ${fallback}`}
