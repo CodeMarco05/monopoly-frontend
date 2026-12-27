@@ -297,8 +297,8 @@ export function Tile({
           )}
           {/* up to the edge of the field, or up to the owner's border */}
           {prefs.plates && (
-            <mesh position={[0, LAYER.plate / scale, edge - edge * 0.33]} rotation={[-Math.PI / 2, 0, 0]}>
-              <planeGeometry args={[edge * 2, edge * 0.66]} />
+            <mesh position={[0, LAYER.plate / scale, edge - edge * 0.29]} rotation={[-Math.PI / 2, 0, 0]}>
+              <planeGeometry args={[edge * 2, edge * 0.58]} />
               <meshBasicMaterial map={plate} toneMapped={false} />
             </mesh>
           )}

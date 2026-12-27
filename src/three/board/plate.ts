@@ -21,9 +21,9 @@ export function plateTexture(o: {
   special: boolean;
 }) {
   // The whole bottom of a field wears its street color, without a frame.
-  return texture(512, 168, (g) => {
+  return texture(512, 148, (g) => {
     g.fillStyle = o.color;
-    g.fillRect(0, 0, 512, 168);
+    g.fillRect(0, 0, 512, 148);
     g.textAlign = "center";
     g.textBaseline = "middle";
     g.lineJoin = "round";
@@ -36,9 +36,9 @@ export function plateTexture(o: {
       g.fillText(text, 256, y, 480);
     };
     g.font = "700 60px system-ui, sans-serif";
-    write(o.title, o.special ? 62 : 66);
+    write(o.title, o.special ? 52 : 56);
     g.font = "600 40px system-ui, sans-serif";
-    write(o.sub, o.special ? 122 : 126);
+    write(o.sub, o.special ? 108 : 112);
   });
 }
 
